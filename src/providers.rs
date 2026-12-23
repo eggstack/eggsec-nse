@@ -1009,9 +1009,8 @@ impl NseIpAddress {
         }
     }
 
-    /// Convert to the native address (crate-internal; never appears in
-    /// public provider-trait signatures).
-    pub(crate) fn to_std(&self) -> std::net::IpAddr {
+    /// Convert to a standard library IP address (engine authorization adapters).
+    pub fn to_std(&self) -> std::net::IpAddr {
         match *self {
             Self::V4(o) => std::net::IpAddr::V4(std::net::Ipv4Addr::from(o)),
             Self::V6(o) => std::net::IpAddr::V6(std::net::Ipv6Addr::from(o)),
