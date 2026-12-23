@@ -3,11 +3,9 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
+use crate::providers::{NseHttpError, NseHttpMethod, NseHttpRequest, NseHttpResponse};
 use eggfetch_core::{Client, ClientBuilder, Timeout};
 use http::Method;
-use tokio::runtime::Handle;
-
-use crate::providers::{NseHttpError, NseHttpMethod, NseHttpRequest, NseHttpResponse};
 
 /// Eggfetch-backed native HTTP (replaces reqwest in the allow-listed provider zone).
 pub struct EggfetchNativeHttp {
@@ -24,10 +22,10 @@ impl EggfetchNativeHttp {
     pub fn request(&self, req: &NseHttpRequest) -> Result<NseHttpResponse, NseHttpError> {
         let client = self.client_for(req)?;
         let req = req.clone();
-        tokio::task::block_in_place(|| {
-            Handle::current()
-                .block_on(async move { execute_with_client(&client, &req).await })
+        crate::libraries::runtime_bridge::try_block_on_async(async move {
+            execute_with_client(&client, &req).await
         })
+        .map_err(|e| NseHttpError::Request(format!("tokio runtime: {e}")))?
     }
 
     fn client_for(&self, req: &NseHttpRequest) -> Result<Client, NseHttpError> {
@@ -45,17 +43,15 @@ impl EggfetchNativeHttp {
         }
         crate::install_tls_provider();
         let mut builder = ClientBuilder::new();
-        let total = Timeout::total(req.timeout.max(std::time::Duration::from_secs(1)));
-        builder = builder.timeout(total);
+        let secs = req.timeout.as_secs().max(1);
+        builder = builder.timeout(Timeout::from_secs(secs));
         if req.insecure_tls {
             let tls = eggfetch_core::tls::TlsConfig::builder()
                 .danger_accept_invalid_certs(true)
                 .build();
             builder = builder.tls_config(tls);
         }
-        let client = builder
-            .build()
-            .map_err(|e| NseHttpError::Request(format!("eggfetch client build failed: {e}")))?;
+        let client = builder.build();
         clients.insert(key, client.clone());
         Ok(client)
     }
@@ -81,10 +77,7 @@ async fn execute_with_client(
     if !req.body.is_empty() {
         builder = builder.bytes(req.body.clone());
     }
-    let resp = builder
-        .send()
-        .await
-        .map_err(map_eggfetch_error)?;
+    let mut resp = builder.send().await.map_err(map_eggfetch_error)?;
     let status = resp.status().as_u16();
     let version = format!("{:?}", resp.version());
     let final_url = resp.url().to_string();
@@ -97,10 +90,7 @@ async fn execute_with_client(
                 .map(|s| (k.as_str().to_string(), s.to_string()))
         })
         .collect();
-    let body = resp
-        .bytes()
-        .await
-        .map_err(map_eggfetch_error)?;
+    let body = resp.bytes().await.map_err(map_eggfetch_error)?;
     Ok(NseHttpResponse {
         status,
         version,
