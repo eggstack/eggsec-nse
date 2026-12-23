@@ -1,3 +1,6 @@
+src/cve_feeds/cisa_kev.rs
+src/cve_feeds/nvd.rs
+src/cve_feeds/osv.rs
 src/eggfetch_native_http.rs
 src/lib.rs
 src/libraries/elasticsearch.rs

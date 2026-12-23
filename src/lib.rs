@@ -263,6 +263,7 @@ pub mod brokered_stream;
 pub mod capabilities;
 #[cfg(feature = "nse")]
 pub mod context;
+pub mod cve_feeds;
 #[cfg(feature = "nse")]
 pub mod eggfetch_native_http;
 pub use cve_feeds as cve;

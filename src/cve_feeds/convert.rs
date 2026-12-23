@@ -1,6 +1,6 @@
 //! Optional conversions from [`CveRecord`] to consumer-specific shapes.
 
-use crate::{CveRecord, SeverityType};
+use super::{CveRecord, SeverityType};
 
 /// Simplified severity bucket for reporting UIs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
