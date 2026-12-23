@@ -4,6 +4,7 @@
 //! Supports free sources (NVD, OSV, CISA KEV) and configurable paid sources.
 
 pub mod cisa_kev;
+pub mod convert;
 pub mod nvd;
 pub mod osv;
 pub mod traits;
