@@ -47,6 +47,9 @@ openssl = { version = "0.10", features = ["vendored"], optional = true }
 des = { version = "0.8", optional = true }
 ssh2 = { version = "0.9", optional = true }
 ipnetwork = { version = "0.21", features = ["serde"] }
+# Until `eggstack/cve-feeds` is published, depend on the workspace crate in eggsec.
+cve-feeds = { version = "0.1.0", git = "https://github.com/eggstack/eggsec.git", branch = "cursor/eggstack-consolidation-759e", package = "cve-feeds" }
+eggfetch-core = { version = "0.4.1", default-features = false, features = ["http1", "tls-rustls", "proxy"] }
 # Runtime-extraction Milestone 002: zero `eggsec-*` dependencies. Eggsec
 # report conversion lives in `eggsec::nse_bridge` and the scoped-transport
 # HTTP adapter in `eggsec::nse_http_capability`; the runtime uses only

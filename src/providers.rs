@@ -4550,50 +4550,21 @@ pub trait NseHttpProvider: Send + Sync {
 // Native implementations (default behavior for existing callers).
 // ---------------------------------------------------------------------------
 
-/// Native HTTP backed by reqwest (single allow-listed native zone).
+/// Native HTTP backed by eggfetch-core (single allow-listed native zone).
 ///
 /// Clients are cached per instance keyed by (insecure-TLS, timeout,
 /// connect-timeout), so one bundle reuses pooled connections without any
 /// process-global client or TLS-flag state.
 pub struct NativeHttpProvider {
-    clients: Mutex<HashMap<(bool, u64, u64), reqwest::blocking::Client>>,
+    inner: crate::eggfetch_native_http::EggfetchNativeHttp,
 }
 
 impl NativeHttpProvider {
     /// Build a native HTTP provider.
     pub fn new() -> Self {
         Self {
-            clients: Mutex::new(HashMap::new()),
+            inner: crate::eggfetch_native_http::EggfetchNativeHttp::new(),
         }
-    }
-
-    fn client_for(&self, req: &NseHttpRequest) -> Result<reqwest::blocking::Client, NseHttpError> {
-        let key = (
-            req.insecure_tls,
-            req.timeout.as_secs(),
-            req.connect_timeout.as_secs(),
-        );
-        let mut clients = self
-            .clients
-            .lock()
-            .map_err(|e| NseHttpError::Request(format!("HTTP client cache lock failed: {e}")))?;
-        if let Some(client) = clients.get(&key) {
-            return Ok(client.clone());
-        }
-        crate::install_tls_provider();
-        let mut builder = reqwest::blocking::Client::builder()
-            .timeout(req.timeout.max(std::time::Duration::from_secs(1)))
-            .connect_timeout(req.connect_timeout)
-            .pool_max_idle_per_host(10)
-            .pool_idle_timeout(std::time::Duration::from_secs(30));
-        if req.insecure_tls {
-            builder = builder.danger_accept_invalid_certs(true);
-        }
-        let client = builder
-            .build()
-            .map_err(|e| NseHttpError::Request(format!("HTTP client build failed: {e}")))?;
-        clients.insert(key, client.clone());
-        Ok(client)
     }
 }
 
@@ -4603,56 +4574,9 @@ impl Default for NativeHttpProvider {
     }
 }
 
-fn native_http_method(method: NseHttpMethod) -> reqwest::Method {
-    match method {
-        NseHttpMethod::Get => reqwest::Method::GET,
-        NseHttpMethod::Post => reqwest::Method::POST,
-        NseHttpMethod::Put => reqwest::Method::PUT,
-        NseHttpMethod::Delete => reqwest::Method::DELETE,
-        NseHttpMethod::Patch => reqwest::Method::PATCH,
-        NseHttpMethod::Head => reqwest::Method::HEAD,
-        NseHttpMethod::Options => reqwest::Method::OPTIONS,
-        NseHttpMethod::Trace => reqwest::Method::TRACE,
-    }
-}
-
-fn native_http_error(e: reqwest::Error) -> NseHttpError {
-    if e.is_timeout() {
-        NseHttpError::Timeout
-    } else if e.is_connect() {
-        NseHttpError::Connection(e.to_string())
-    } else {
-        NseHttpError::Request(e.to_string())
-    }
-}
-
 impl NseHttpProvider for NativeHttpProvider {
     fn request(&self, req: &NseHttpRequest) -> Result<NseHttpResponse, NseHttpError> {
-        let client = self.client_for(req)?;
-        let mut builder = client.request(native_http_method(req.method), &req.url);
-        for (name, value) in &req.headers {
-            builder = builder.header(name.as_str(), value.as_str());
-        }
-        if !req.body.is_empty() {
-            builder = builder.body(req.body.clone());
-        }
-        let resp = builder.send().map_err(native_http_error)?;
-        let status = resp.status().as_u16();
-        let version = format!("{:?}", resp.version());
-        let final_url = resp.url().to_string();
-        let headers: Vec<(String, String)> = resp
-            .headers()
-            .iter()
-            .map(|(k, v)| (k.to_string(), v.to_str().unwrap_or("").to_string()))
-            .collect();
-        let body = resp.bytes().map(|b| b.to_vec()).unwrap_or_default();
-        Ok(NseHttpResponse {
-            status,
-            headers,
-            body,
-            final_url,
-            version,
-        })
+        self.inner.request(req)
     }
 }
 
